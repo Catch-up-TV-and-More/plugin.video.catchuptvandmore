@@ -11,7 +11,7 @@ import os
 import re
 
 import pyqrcode
-from kodi_six import xbmc, xbmcgui, xbmcvfs
+from kodi_six import xbmcgui, xbmcvfs
 
 from codequick import Script
 import urlquick
@@ -119,7 +119,7 @@ def ask_to_share_log():
         content = clean_log(data)
         succes, data = post_log(content)
         if succes:
-            imagefile = os.path.join(xbmc.translatePath(PROFILE), '%s.png' % str(data.split('/')[-1]))
+            imagefile = os.path.join(xbmcvfs.translatePath(PROFILE), '%s.png' % str(data.split('/')[-1]))
             message = Script.localize(30861)
             message = message.replace("URL_TO_REPLACE", data)
             mail_url = 'mailto:catch.up.tv.and.more@gmail.com?subject=Kodi%20log&body=' + data
