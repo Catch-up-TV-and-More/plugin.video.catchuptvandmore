@@ -6,12 +6,14 @@
 
 from __future__ import unicode_literals
 import os
+import logging
 
 # noinspection PyUnresolvedReferences
 from codequick import Script, utils
-import urlquick
 # noinspection PyUnresolvedReferences
 from kodi_six import xbmcgui, xbmcvfs
+
+logging.captureWarnings(True)
 
 
 Quality = {
@@ -125,6 +127,8 @@ def clear_cache(plugin):
     Args:
         plugin (codequick.script.Script)
     """
+
+    import urlquick
 
     # Clear urlquick cache
     urlquick.cache_cleanup(-1)
