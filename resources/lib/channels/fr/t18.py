@@ -68,7 +68,8 @@ def list_programs(plugin, url, **kwargs):
             at_least_one_item = True
             item = Listitem()
             item.label = program_title
-            item.art['thumb'] = item.art['landscape'] = item.art["fanart"] = program_image
+            if program_image:
+                item.art['thumb'] = item.art['landscape'] = item.art["fanart"] = program_image
             item.set_callback(list_videos,
                               url=program_url)
             item_post_treatment(item)
@@ -141,7 +142,8 @@ def list_videos(plugin, url, **kwargs):
 
                 item = Listitem()
                 item.label = video_label
-                item.art['thumb'] = item.art['landscape'] = item.art["fanart"] = video_image
+                if video_image:
+                    item.art['thumb'] = item.art['landscape'] = item.art["fanart"] = video_image
                 if video_desc:
                     item.info['plot'] = video_desc
                 if video_date:
@@ -156,13 +158,14 @@ def list_videos(plugin, url, **kwargs):
         root = resp.parse()
         video_title = root.findtext(".//title")
         video_desc = root.findtext(".//p[@class='about-card__details-summary']")
-
+        video_image = None
         for datas in root.iterfind(".//figure[@class='figure about-card__figure']"):
             video_image = datas.find('.//img').get('data-src')
 
         item = Listitem()
         item.label = video_title
-        item.art['thumb'] = item.art['landscape'] = item.art["fanart"] = video_image
+        if video_image:
+            item.art['thumb'] = item.art['landscape'] = item.art["fanart"] = video_image
         if video_desc:
             item.info['plot'] = video_desc
         item.set_callback(get_video_url,
