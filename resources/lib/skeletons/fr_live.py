@@ -150,7 +150,7 @@ menu = {
         "order": 12
     },
     "cnews": {
-        "resolver": "/resources/lib/channels/fr/cnews:get_live_url",
+        "resolver": "/resources/lib/channels/fr/mycanal:get_live_url",
         "label": "CNews",
         "thumb": "channels/fr/cnews.png",
         "fanart": "channels/fr/cnews_fanart.jpg",
@@ -649,7 +649,7 @@ menu = {
         "order": 60
     },
     "cnews_prime": {
-        "resolver": "/resources/lib/channels/fr/cnews:get_live_url",
+        "resolver": "/resources/lib/channels/fr/mycanal:get_live_url",
         "label": "CNews Prime",
         "thumb": "channels/fr/cnews_prime.png",
         "fanart": "channels/fr/cnews_prime_fanart.jpg",
@@ -695,7 +695,7 @@ menu = {
         "order": 65
     },
     "europe1": {
-        "resolver": "/resources/lib/channels/fr/europe1:get_live_url",
+        "resolver": "/resources/lib/channels/fr/mycanal:get_live_url",
         "label": "Europe 1",
         "thumb": "channels/fr/europe1.png",
         "fanart": "channels/fr/europe1_fanart.jpg",
