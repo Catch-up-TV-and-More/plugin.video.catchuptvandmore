@@ -14,7 +14,6 @@ import socket
 from codequick import Script, utils
 from kodi_six import xbmcgui
 from resources.lib.addon_utils import get_item_label, get_item_media_path
-from resources.lib.xmltv import grab_programmes
 
 try:
     from urllib.parse import urlencode
@@ -237,6 +236,8 @@ class IPTVManager:
     @via_socket
     def send_epg(self):
         """Return JSON-EPG formatted python data structure to IPTV Manager"""
+        from resources.lib.xmltv import grab_programmes
+
         epg_channels = {}
 
         # Grab all live TV channels
