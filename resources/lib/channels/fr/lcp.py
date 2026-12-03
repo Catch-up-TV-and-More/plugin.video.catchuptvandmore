@@ -113,7 +113,7 @@ def list_videos_search(plugin, search_query, item_id, type_de_contenu, page, **k
         'f[0]': 'type_de_contenu:' + type_de_contenu,
         'page': page
     }
-    response = urlquick.get(URL_ROOT + '/recherche', params=params, headers=GENERIC_HEADERS, max_age=-1)
+    response = urlquick.get(URL_ROOT + '/recherche', params=params, headers=GENERIC_HEADERS, max_age=-1, verify=False)
     root = response.parse("div", attrs={"class": "view-content"})
 
     at_least_one_item = False
@@ -175,7 +175,7 @@ def list_programs(plugin, item_id, category_url, **kwargs):
     - Journal de 20H
     - Cash investigation
     """
-    resp = urlquick.get(category_url, headers=GENERIC_HEADERS, max_age=-1)
+    resp = urlquick.get(category_url, headers=GENERIC_HEADERS, max_age=-1, verify=False)
     root = resp.parse()
 
     for program_datas in root.iterfind(".//div[@class='sticky- views-row']"):
@@ -201,11 +201,11 @@ def list_videos_programs(plugin, item_id, videos_url, page, **kwargs):
     - Journal de 20H
     - Cash investigation
     """
-    resp = urlquick.get(videos_url, headers=GENERIC_HEADERS, max_age=-1)
+    resp = urlquick.get(videos_url, headers=GENERIC_HEADERS, max_age=-1, verify=False)
     root = resp.parse()
     all_videos_link = URL_ROOT + root.findall(".//div[@class='more-link']")[0].find(".//a").get('href')
 
-    resp2 = urlquick.get(all_videos_link + '?page=%s' % page)
+    resp2 = urlquick.get(all_videos_link + '?page=%s' % page, verify=False)
     root2 = resp2.parse("main", attrs={"class": "layout-3col__left-content"})
 
     for video_datas in root2.iterfind(".//div[@class='views-row']"):
@@ -234,7 +234,7 @@ def list_videos(plugin, item_id, videos_url, page, **kwargs):
     - Journal de 20H
     - Cash investigation
     """
-    resp = urlquick.get(videos_url + '?page=%s' % page, headers=GENERIC_HEADERS, max_age=-1)
+    resp = urlquick.get(videos_url + '?page=%s' % page, headers=GENERIC_HEADERS, max_age=-1, verify=False)
     root = resp.parse()
 
     for video_datas in root.iterfind(".//div[@class='views-row']"):
@@ -262,7 +262,7 @@ def get_video_url(plugin,
                   download_mode=False,
                   **kwargs):
 
-    resp = urlquick.get(video_url, headers=GENERIC_HEADERS, max_age=-1)
+    resp = urlquick.get(video_url, headers=GENERIC_HEADERS, max_age=-1, verify=False)
     if re.compile(r'"embedUrl":"https:.?/.?/www.dailymotion.com.?/video.?\/(.*)[\?\"]').findall(resp.text):
         video_id = re.compile(r'"embedUrl":"https:.?/.?/www.dailymotion.com.?/video.?\/(.*)[\?\"]').findall(resp.text)[0]
         return resolver_proxy.get_stream_dailymotion(plugin, video_id, download_mode)
