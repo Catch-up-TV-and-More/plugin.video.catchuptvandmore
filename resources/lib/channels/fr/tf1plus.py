@@ -548,7 +548,11 @@ def get_live_url(plugin, item_id, **kwargs):
         plugin.notify('ERROR', plugin.localize(30713))
         return False
 
-    video_url = json_parser['delivery']['url']
+    video_url = json_parser['delivery'].get('url')
+    format_url = json_parser['delivery'].get('format', 'hls')
+    if format_url != 'hls':
+        format_url = 'mpd'
+
     license_headers = {
         'Content-Type': '',
         'User-Agent': web_utils.get_random_windows_ua()
@@ -566,6 +570,6 @@ def get_live_url(plugin, item_id, **kwargs):
         workaround = '1'
 
     return resolver_proxy.get_stream_with_quality(plugin, video_url=video_url,
-                                                  manifest_type="mpd", license_url=license_url,
+                                                  manifest_type=format_url, license_url=license_url,
                                                   workaround=workaround, headers=headers_video_stream,
                                                   custom_license_headers=license_headers)
