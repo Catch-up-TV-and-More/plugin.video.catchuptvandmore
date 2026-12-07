@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.catchuptvandmore" name="Catch-up TV &amp; More" version="0.2.43~beta08" provider-name="SylvainCecchetto,wwark,joaopa">
+<addon id="plugin.video.catchuptvandmore" name="Catch-up TV &amp; More" version="0.2.43~beta09" provider-name="SylvainCecchetto,wwark,joaopa">
   <requires>
     <!-- xbmc.python -->
     <import addon="script.module.codequick" version="0.9.13"/>
@@ -76,6 +76,11 @@
 [PROJECT] EPG support for MY5 and STV channels (PR #1828) thanks @jackalski
 [PROJECT] EPG support for TVP channels (PR #1828) thanks @jackalski
 [FR - NOVO19] Update replay API and add search feature (PR #1829) thanks @jeff2900
+[PROJECT] IPTV Manager improvements (PR #1831 issue @1830) thanks @GravuTrad
+[FR - T18] Fix error local variable 'video_image'(PR #1832) thanks @jeff2900
+[FR - MYCANAL] Added live CNews/CStar/Europe 1 streams via Canal+ provider PR #1833) thanks @jeff2900
+[FR - LCP] Replay fix error SSLError (PR #1835) thanks @jeff2900
+[FR - TF1] Replay: correction of video streaming format (HLS vs. MPD) (PR #1836) thanks @jeff2900
 ----
 Visit WebSite - http://mpdb.tv/#home which host the french forum used by users of CU TV and More
     </news>
