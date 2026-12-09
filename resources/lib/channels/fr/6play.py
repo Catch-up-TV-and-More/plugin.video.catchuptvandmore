@@ -91,6 +91,8 @@ URL_LICENCE_KEY = 'https://lic.drmtoday.com/license-proxy-widevine/cenc/|Content
 # Referer, Token
 
 URL_LIVE_JSON = 'https://android.middleware.6play.fr/6play/v2/platforms/m6group_androidmob/services/6play/live'
+# Live stream URLs with their srtoken (needs a profile token)
+URL_LIVE_LAYOUT = 'https://layout.6cloud.fr/front/v1/m6web/m6group_web/main/token-web-32/live/%s/layout?nbPages=1&blockPage=1'
 
 # Search
 URL_SEARCH = 'https://nhacvivxxk-dsn.algolia.net/1/indexes/*/queries'
@@ -103,7 +105,7 @@ M6_HEADERS = {
 
 
 @Resolver.register
-def get_login_token(plugin, **kwargs):
+def get_login_token(plugin, profile=False, **kwargs):
     if plugin.setting.get_string('6play.login') == '' or \
             plugin.setting.get_string('6play.password') == '':
         xbmcgui.Dialog().ok(
@@ -142,6 +144,8 @@ def get_login_token(plugin, **kwargs):
         'x-auth-device-id': DEVICEID,
         'x-customer-name': 'm6web'
     }
+    if profile:
+        uuid_headers['X-Auth-profile-id'] = '_puid_%s_DEFAULT0' % account_id
     uuid_json = urlquick.get(URL_TOKEN_UUID, headers=uuid_headers, max_age=-1)
     uuid_jsonparser = json.loads(uuid_json.text)
     login_token = uuid_jsonparser["token"]
@@ -602,7 +606,7 @@ def get_playlist_urls(plugin, item_id, video_id, url, **kwargs):
 
 @Resolver.register
 def get_live_url(plugin, item_id, **kwargs):
-    account_id, login_token = get_login_token(plugin)
+    account_id, login_token = get_login_token(plugin, profile=True)
 
     payload_headers = {
         'X-Customer-Name': 'm6web',
@@ -638,10 +642,36 @@ def get_live_url(plugin, item_id, **kwargs):
             if 'subtitle_vtt' in asset["type"]:
                 subtitle_url = asset['full_physical_path']
 
-    final_video_url = get_final_video_url(plugin, video_assets, 'delta_dashcenc_h264')
+    final_video_url = get_live_layout_url(live_item_id, login_token)
+    if final_video_url is None:
+        final_video_url = get_final_video_url(plugin, video_assets, 'delta_dashcenc_h264')
     if final_video_url is not None:
-        return resolver_proxy.get_stream_with_quality(
+        item = resolver_proxy.get_stream_with_quality(
             plugin, video_url=final_video_url, manifest_type='mpd',
             subtitles=subtitle_url, license_url=URL_LICENCE_KEY % token)
+        # The segments need the srtoken too
+        srtoken = re.search(r'[?&](srtoken=[^&]+)', final_video_url)
+        if item and srtoken:
+            item.property['inputstream.adaptive.stream_params'] = srtoken.group(1)
+        return item
 
     return False
+
+
+def get_live_layout_url(live_item_id, login_token):
+    headers = {
+        'User-Agent': web_utils.get_random_windows_ua(),
+        'Authorization': 'Bearer ' + login_token,
+        'x-customer-name': 'm6web'
+    }
+    resp = urlquick.get(URL_LIVE_LAYOUT % live_item_id, headers=headers, max_age=-1, raise_for_status=False)
+    if resp.status_code != 200:
+        return None
+    for block in json.loads(resp.text).get('blocks') or []:
+        for item in (block.get('content') or {}).get('items') or []:
+            video = (item.get('itemContent') or {}).get('video') or {}
+            for asset in video.get('assets') or []:
+                if asset.get('format') == 'dashcenc' and asset.get('provider') == 'delta' \
+                        and asset.get('quality') == 'hd' and 'srtoken=' in asset.get('path', ''):
+                    return asset['path']
+    return None
