@@ -664,6 +664,22 @@ msgctxt "#30277"
 msgid "Select channels to enable in Kodi Live TV"
 msgstr "Selecteer de kanalen om te activeren in Kodi Live TV"
 
+msgctxt "#30278"
+msgid "Repairing configuration…"
+msgstr ""
+
+msgctxt "#30279"
+msgid "Configuration repaired"
+msgstr ""
+
+msgctxt "#30280"
+msgid "Repair failed, please configure it manually"
+msgstr ""
+
+msgctxt "#30281"
+msgid "Repair IPTV Simple Client at Kodi startup"
+msgstr ""
+
 
 
 # Reserved space for other tab/category in settings (from 30290 to 30339)
