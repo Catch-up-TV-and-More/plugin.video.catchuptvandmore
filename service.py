@@ -13,4 +13,17 @@ def autorun_addon():
     return
 
 
+def repair_iptv_simple():
+    """Point IPTV Simple Client to the IPTV Manager playlist again if it lost its configuration
+    (IPTV Simple updates can reset it). Nothing is done when the configuration is fine."""
+    addon = xbmcaddon.Addon()
+    if addon.getSetting("iptv.enabled") != "true" or addon.getSetting("iptv.autoconfigure") == "false":
+        return
+    if not xbmc.getCondVisibility('System.HasAddon(service.iptv.manager)'):
+        return
+    xbmc.executebuiltin(
+        'RunPlugin(plugin://plugin.video.catchuptvandmore/resources/lib/iptvmanager/repair_iptv_simple/)')
+
+
 autorun_addon()
+repair_iptv_simple()

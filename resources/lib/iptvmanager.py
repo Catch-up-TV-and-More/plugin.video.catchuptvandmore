@@ -6,13 +6,16 @@
 
 from __future__ import unicode_literals
 
+import glob
 import importlib
 import json
 import os
+import shutil
 import socket
+import xml.etree.ElementTree as ET
 
 from codequick import Script, utils
-from kodi_six import xbmcgui
+from kodi_six import xbmc, xbmcaddon, xbmcgui, xbmcvfs
 from resources.lib.addon_utils import get_item_label, get_item_media_path
 
 try:
@@ -166,6 +169,213 @@ def select_channels(plugin):
         tv_integration_settings['enabled_channels'][group_id][channel_key]['enabled'] = True
 
     save_tv_integration_settings(tv_integration_settings)
+
+
+# IPTV Simple Client configuration
+#
+# IPTV Manager cannot configure IPTV Simple Client since IPTV Simple 20.8: the settings
+# moved to one file per instance (instance-settings-<n>.xml), which
+# xbmcaddon.Addon().setSetting() does not reach, so the playlist and EPG paths stay
+# empty and the PVR manager never finishes starting. Updates of IPTV Simple can also
+# reset this configuration. The service repairs it at Kodi startup.
+#
+# The storage format is detected from the files on disk, not from the Kodi version,
+# because Kodi 20 shipped IPTV Simple versions with and without instances.
+
+IPTV_SIMPLE_ID = 'pvr.iptvsimple'
+IPTV_MANAGER_DATA = 'special://profile/addon_data/service.iptv.manager/'
+IPTV_SIMPLE_SETTINGS = (
+    # 'Remote path' accepts special:// paths, which resolve on every platform
+    # (the Android data folder cannot be browsed from the settings dialog)
+    ('m3uPathType', '1'),
+    ('m3uUrl', IPTV_MANAGER_DATA + 'playlist.m3u8'),
+    ('epgPathType', '1'),
+    ('epgUrl', IPTV_MANAGER_DATA + 'epg.xml'),
+    ('catchupEnabled', 'true'),
+)
+# Window property preventing two repairs at the same time
+IPTV_SIMPLE_LOCK = 'plugin.video.catchuptvandmore.iptvsimple_repairing'
+# Notification title: short, Kodi notifications only show about 25 characters
+IPTV_SIMPLE_NAME = 'IPTV Simple Client'
+
+
+def _jsonrpc(method, params):
+    request = {'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}
+    try:
+        return json.loads(xbmc.executeJSONRPC(json.dumps(request))).get('result')
+    except Exception as e:
+        Script.log('JSON-RPC %s failed (%s)', method, e, lvl=Script.ERROR)
+        return None
+
+
+def _set_iptv_simple_enabled(enabled):
+    return _jsonrpc('Addons.SetAddonEnabled', {'addonid': IPTV_SIMPLE_ID, 'enabled': enabled}) == 'OK'
+
+
+def _is_pvr_available():
+    result = _jsonrpc('PVR.GetProperties', {'properties': ['available']}) or {}
+    return bool(result.get('available'))
+
+
+def _has_tv_channels():
+    result = _jsonrpc('PVR.GetChannels', {'channelgroupid': 'alltv', 'limits': {'start': 0, 'end': 1}}) or {}
+    return result.get('limits', {}).get('total', 0) > 0
+
+
+def _has_iptv_manager_playlist():
+    playlist = xbmcvfs.translatePath(IPTV_MANAGER_DATA + 'playlist.m3u8')
+    return os.path.isfile(playlist) and os.path.getsize(playlist) > 0
+
+
+def _wait_for(condition, timeout):
+    """Wait until condition() is true, at most timeout seconds (False if Kodi is exiting)"""
+    monitor = xbmc.Monitor()
+    for _ in range(timeout * 2):
+        if condition():
+            return True
+        if monitor.waitForAbort(0.5):
+            return False
+    return condition()
+
+
+def _iptv_simple_instance_files():
+    profile = xbmcvfs.translatePath('special://profile/addon_data/{}/'.format(IPTV_SIMPLE_ID))
+    return sorted(glob.glob(os.path.join(profile, 'instance-settings-*.xml')))
+
+
+def _instance_playlist(settings_file):
+    """Return the playlist of an IPTV Simple instance, None if its file cannot be read"""
+    try:
+        root = ET.parse(settings_file).getroot()
+    except Exception as e:
+        Script.log('Cannot read %s (%s)', settings_file, e, lvl=Script.ERROR)
+        return None
+    return ''.join(
+        (node.text or '').strip() for node in root.findall('setting')
+        if node.get('id') in ('m3uPath', 'm3uUrl'))
+
+
+def _write_instance_settings(settings_file):
+    """Write the IPTV Manager settings in an IPTV Simple instance file, keeping a backup of it"""
+    tree = ET.parse(settings_file)
+    root = tree.getroot()
+    for setting_id, value in IPTV_SIMPLE_SETTINGS:
+        node = root.find("setting[@id='{}']".format(setting_id))
+        if node is None:
+            # Unknown to this IPTV Simple version: worth a look if no channel loads
+            Script.log('IPTV Simple setting %s not found in %s', setting_id, settings_file, lvl=Script.WARNING)
+            node = ET.SubElement(root, 'setting', {'id': setting_id})
+        node.attrib.pop('default', None)
+        node.text = value
+    backup_file = settings_file + '.catchuptvandmore.bak'
+    if not os.path.exists(backup_file):
+        shutil.copyfile(settings_file, backup_file)
+    # Write then rename, so that Kodi never reads a half-written file
+    tmp_file = settings_file + '.tmp'
+    tree.write(tmp_file, encoding='utf-8')
+    os.replace(tmp_file, settings_file)
+
+
+def _write_legacy_settings(addon):
+    """IPTV Simple versions without instances keep a single settings.xml file"""
+    for setting_id, value in IPTV_SIMPLE_SETTINGS:
+        try:
+            addon.setSetting(setting_id, value)
+        except Exception as e:
+            Script.log('IPTV Simple setting %s not set (%s)', setting_id, e, lvl=Script.WARNING)
+
+
+def _restart_iptv_simple(write_settings=None):
+    """Disable IPTV Simple, wait for the PVR manager to stop, apply write_settings, enable it again.
+
+    Enabling it again before the previous client is fully destroyed leaves the PVR manager stopped,
+    hence the waits. IPTV Simple is enabled again whatever happens.
+    """
+    _set_iptv_simple_enabled(False)
+    try:
+        _wait_for(lambda: not _is_pvr_available(), 15)
+        xbmc.Monitor().waitForAbort(3)
+        if write_settings:
+            write_settings()
+    finally:
+        _set_iptv_simple_enabled(True)
+    return _wait_for(_is_pvr_available, 60)
+
+
+def _repair_iptv_simple():
+    """Point the IPTV Simple instances without playlist to the IPTV Manager one.
+
+    Instances using a playlist, whatever it is, are left untouched. An IPTV Simple add-on without
+    playlist is enabled too: the IPTV Manager setup can leave it disabled when it fails.
+
+    Returns:
+        bool: True if repaired, False if the repair failed, None if there was nothing to do
+    """
+    if not xbmc.getCondVisibility('System.HasAddon({})'.format(IPTV_SIMPLE_ID)):
+        return None
+    if xbmc.getCondVisibility('Pvr.IsPlayingTv') or xbmc.getCondVisibility('Pvr.IsPlayingRadio'):
+        # Don't interrupt what the user is watching, it will be done next time
+        return None
+
+    instance_files = _iptv_simple_instance_files()
+    if instance_files:
+        targets = [f for f in instance_files if _instance_playlist(f) == '']
+
+        def write_settings():
+            for settings_file in targets:
+                _write_instance_settings(settings_file)
+    else:
+        try:
+            addon = xbmcaddon.Addon(IPTV_SIMPLE_ID)
+        except Exception:
+            # Disabled add-on: its legacy settings cannot be read
+            return None
+        playlist = (addon.getSetting('m3uPath') + addon.getSetting('m3uUrl')).strip()
+        targets = [] if playlist else [IPTV_SIMPLE_ID]
+        write_settings = None
+        if targets:
+            # Written while the add-on is enabled, before the restart
+            _write_legacy_settings(addon)
+
+    if not targets:
+        return None
+
+    Script.log('Repairing IPTV Simple Client configuration for IPTV Manager: %s', targets, lvl=Script.INFO)
+    Script.notify(IPTV_SIMPLE_NAME, Script.localize(30278), display_time=5000)
+
+    repaired = _restart_iptv_simple(write_settings) or _restart_iptv_simple()
+    if repaired and _has_iptv_manager_playlist():
+        # The settings may have been ignored by a newer IPTV Simple version
+        repaired = _wait_for(_has_tv_channels, 15)
+    if not repaired:
+        Script.log('IPTV Simple Client does not load the IPTV Manager playlist', lvl=Script.ERROR)
+    return repaired
+
+
+@Script.register
+def repair_iptv_simple(plugin):
+    """Called by the service at Kodi startup: repair the IPTV Simple Client configuration
+    if it lost the IPTV Manager playlist, silently when there is nothing to do.
+
+    Args:
+        plugin (codequick.script.Script)
+    """
+    window = xbmcgui.Window(10000)
+    if window.getProperty(IPTV_SIMPLE_LOCK):
+        return
+    window.setProperty(IPTV_SIMPLE_LOCK, 'true')
+    try:
+        repaired = _repair_iptv_simple()
+    except Exception as e:
+        Script.log('IPTV Simple Client repair failed (%s)', e, lvl=Script.ERROR)
+        repaired = False
+    finally:
+        window.clearProperty(IPTV_SIMPLE_LOCK)
+
+    if repaired:
+        Script.notify(IPTV_SIMPLE_NAME, Script.localize(30279), display_time=10000)
+    elif repaired is False:
+        Script.notify(IPTV_SIMPLE_NAME, Script.localize(30280), display_time=10000)
 
 
 # Interface to IPTV Manager

@@ -186,6 +186,8 @@
             <setting label="30275" type="action" action="RunPlugin(plugin://plugin.video.catchuptvandmore/resources/lib/iptvmanager/select_channels/)" enable="eq(-1,true)" visible="System.HasAddon(service.iptv.manager)" subsetting="true"/>
             <!-- Open IPTV Manager settings -->
             <setting label="30274" type="action" action="Addon.OpenSettings(service.iptv.manager)" enable="eq(-2,true)" option="close" visible="System.HasAddon(service.iptv.manager)" subsetting="true"/>
+            <!-- Repair IPTV Simple Client configuration at Kodi startup -->
+            <setting label="30281" type="bool" id="iptv.autoconfigure" default="true" enable="eq(-3,true)" visible="System.HasAddon(service.iptv.manager)" subsetting="true"/>
 
             <setting type="text" id="iptv.channels_uri" default="plugin://plugin.video.catchuptvandmore/resources/lib/iptvmanager/channels/" visible="false"/>
             <setting type="text" id="iptv.epg_uri" default="plugin://plugin.video.catchuptvandmore/resources/lib/iptvmanager/epg/" visible="false"/>
