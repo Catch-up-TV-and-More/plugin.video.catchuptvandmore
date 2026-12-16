@@ -9,32 +9,21 @@ from __future__ import unicode_literals
 import base64
 import json
 import math
-import pickle
 import random
-import re
 import time
+import xbmcvfs
+import xbmcgui
+import requests
+import urlquick
 
 # noinspection PyUnresolvedReferences
 import inputstreamhelper
-import requests
-from requests.adapters import HTTPAdapter
-import urlquick
-# noinspection PyUnresolvedReferences
-import xbmcvfs
 
+from requests.adapters import HTTPAdapter
 from urllib3.util import create_urllib3_context
 from urllib3 import PoolManager
-
-try:
-    from urllib.parse import quote, urlencode, urlparse
-except ImportError:
-    # noinspection PyUnresolvedReferences
-    from urllib import quote, urlencode, urlparse
-# noinspection PyUnresolvedReferences
+from urllib.parse import quote, urlencode, urlparse
 from codequick import Listitem, Resolver, Route, Script
-# noinspection PyUnresolvedReferences
-from kodi_six import xbmcgui
-
 from resources.lib import resolver_proxy, web_utils
 from resources.lib.kodi_utils import get_kodi_version, get_selected_item_art, get_selected_item_label, \
     get_selected_item_info, INPUTSTREAM_PROP
@@ -49,7 +38,8 @@ URL_STREAM_DATAS = SECURE_GEN_HAPI + '/conso/view'
 CERTIFICATE_URL = 'https://secure-webtv-static.canal-plus.com/widevine/cert/cert_license_widevine_com.bin'
 EMBEDER_URL = 'https://www.dailymotion.com/video/%s'
 
-GENERIC_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0', }
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0'
+GENERIC_HEADERS = {'User-Agent': UA, }
 OFFER_ZONE = "cpfra"
 DEVICE_ID = "3"
 DRM_ID = "31"
@@ -117,7 +107,7 @@ def get_pass_token(plugin, data_pass, pass_url, session_requests):
         "Content-Type": "application/x-www-form-urlencoded",
         "Origin": URL_ROOT,
         "Referer": URL_ROOT,
-        "User-Agent": web_utils.get_random_windows_ua()
+        "User-Agent": UA
     }
     resp = session_requests.post(pass_url, data=data_pass, headers=headers, timeout=3)
     if not resp:
@@ -133,10 +123,10 @@ def get_config(plugin, session_requests):
     resp = session_requests.get(PROD_URL, headers=GENERIC_HEADERS)
     if not resp:
         plugin.notify(plugin.localize(30600), 'get_config response: empty')
-        return None
+        return None, None, None, None, None
     resp_json = resp.json()
     live_init = resp_json['live']['init'].format(offerZone=OFFER_ZONE, deviceId=DEVICE_ID)
-    pass_url = resp_json['pass']['url'].format(offerLocation=OFFER_LOCATION)
+    pass_url = resp_json['pass']['url'].format(offerZone=OFFER_ZONE, offerLocation=OFFER_LOCATION)
     certificate_url = resp_json['drm']['certificates']['widevine']
     portail_id = resp_json['pass']['portailId']
     license_url = resp_json['live']['licence'].format(offerZone=OFFER_ZONE, drmId=DRM_ID, provider='Widevine')
@@ -147,7 +137,7 @@ def get_live_token(plugin, epg_id, device_key_id, live_init, pass_token, session
     has_drm = True
     live_url = None
     headers = {
-        "User-Agent": web_utils.get_random_windows_ua(),
+        "User-Agent": UA,
         "Accept": "application/json, text/plain, */*",
         "Content-Type": "application/json",
         "referrer": URL_ROOT
@@ -176,7 +166,7 @@ def get_live_token(plugin, epg_id, device_key_id, live_init, pass_token, session
     resp = session_requests.post(live_init, json=data, headers=headers)
     if not resp:
         plugin.notify(plugin.localize(30600), 'get_pass_token response: empty')
-        return None
+        return None, None, None, None
 
     resp_json = resp.json()
     array = resp_json["ServiceResponse"]["OutData"]
@@ -203,6 +193,10 @@ def get_live_token(plugin, epg_id, device_key_id, live_init, pass_token, session
 def get_live_url(plugin, item_id, **kwargs):
     if xbmcgui.Dialog().select(Script.localize(30174), ["MyCanal", "Dailymotion"]):
         return resolver_proxy.get_stream_dailymotion(plugin, LIVE_DAILYMOTION[item_id], False, embeder=EMBEDER_URL % LIVE_DAILYMOTION[item_id])
+
+    is_helper = inputstreamhelper.Helper('mpd', drm='widevine')
+    if not is_helper.check_inputstream():
+        return False
 
     epg_id = LIVE_MYCANAL[item_id]
     device_key_id, device_id_full, session_id = get_key_id()
@@ -241,12 +235,9 @@ def get_live_url(plugin, item_id, **kwargs):
     url_stream = resp_json["primary"]["src"]
 
     license_headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:153.0) Gecko/20100101 Firefox/153.0',
+        'User-Agent': UA,
         'Content-Type': 'application/json',
     }
-
-    # body_data = urllib.parse.quote(json.dumps(dict_data))+
-    data_drm = quote('{"ServiceRequest":{"InData":{"EpgId":"' + str(epg_id) + '","DeviceKeyId":"' + device_key_id + '","LiveToken":"' + live_token + '","Mode":"MKPL","PersistentLicense":"false","ChallengeInfo":"b{SSM}"}}}')
 
     lic_req_data = json.dumps({
         "ServiceRequest": {
@@ -254,7 +245,7 @@ def get_live_url(plugin, item_id, **kwargs):
                 "EpgId": epg_id,
                 "LiveToken": live_token,
                 "DeviceKeyId": device_key_id,
-                "ChallengeInfo": "{CHA-B64}",
+                "ChallengeInfo": "b{SSM}" if get_kodi_version() < 22 else "{CHA-B64}",
                 "Mode": "MKPL",
                 "PersistentLicense": "false",
             },
@@ -280,10 +271,10 @@ def get_live_url(plugin, item_id, **kwargs):
         # Site uses Widevine L1 DRM for HD video streaming. If device hasn't capability, select SD video streaming.
         item.property['inputstream.adaptive.stream_selection_type'] = 'ask-quality'
         if get_kodi_version() < 22:
+            item.property['inputstream.adaptive.server_certificate'] = certificate_data
             item.property['inputstream.adaptive.license_type'] = 'com.widevine.alpha'
             item.property['inputstream.adaptive.license_key'] = license_url + '|' + urlencode(
-                license_headers) + '|' + data_drm + '|JBLicenseInfo'
-            item.property['inputstream.adaptive.server_certificate'] = certificate_data
+                license_headers) + '|' + quote(lic_req_data) + '|JBLicenseInfo'
         else:
             drm_cfg = {'com.widevine.alpha':
                        {'license':
