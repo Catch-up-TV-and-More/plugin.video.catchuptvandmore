@@ -456,64 +456,22 @@ def get_stream_dailymotion(plugin,
     if "qualities" not in json_parser:
         plugin.notify('ERROR', plugin.localize(30716))
 
-    if get_kodi_version() >= 22:
-        headers_isa = {
-            'User-Agent': web_utils.get_random_windows_ua(),
-            'Referer': 'https://www.dailymotion.com/',
-            'Accept': '*/*',
-        }
-        url = json_parser["qualities"]["auto"][0]["url"]
-        return get_stream_with_quality(plugin, url, headers=headers_isa)
+    # Hand the HLS master playlist to get_stream_with_quality for every Kodi
+    # version. Returning a single variant URL drops the separate audio
+    # rendition, which makes some live streams silent (e.g. CNews on Kodi 21).
+    # Without InputStream Adaptive, map_audio lets the M3u8 fallback keep audio.
+    stream_headers = {
+        'User-Agent': web_utils.get_random_windows_ua(),
+        'Referer': 'https://www.dailymotion.com/',
+        'Accept': '*/*',
+    }
+    cookies = '; '.join('%s=%s' % (c.name, c.value) for c in cj)
+    if cookies:
+        stream_headers['Cookie'] = cookies
 
-    cc = json_parser['qualities']
-    cc = list(cc.items())
-    cc = sorted(cc, key=lambda s: s[0], reverse=True)
-    for source, json_source in cc:
-        source = source.split("@")[0]
-        for item in json_source:
-            m_url = item.get('url')
-            if source == "auto":
-                req = urllib.request.Request(m_url)
-                for k, v in headers:
-                    req.add_header(k, v)
-                cj.add_cookie_header(req)
-                with opener.open(req) as res:
-                    mbtext = res.read().decode('utf-8')
-
-                mb = re.findall('NAME="([^"]+)",PROGRESSIVE-URI="([^"]+)"', mbtext)
-                if not mb:
-                    mb = re.findall(r'NAME="(\d+).*\n([^\n]+)', mbtext)
-
-                unique_streams = {}
-                for name, url in mb:
-                    if name.isdigit():
-                        res_val = name
-                        if res_val not in unique_streams:
-                            unique_streams[res_val] = url
-                mb = sorted(unique_streams.items(), key=lambda x: int(x[0]), reverse=True)
-                if Quality['BEST'] == plugin.setting.get_string('quality'):
-                    strurl = mb[0][1]
-                    strurl = '{0}'.format(strurl.split('#cell')[0])
-                    return strurl
-                elif Quality['WORST'] == plugin.setting.get_string('quality'):
-                    strurl = mb[len(mb) - 1][1]
-                    strurl = '{0}'.format(strurl.split('#cell')[0])
-                    return strurl
-                elif Quality['DIALOG'] == plugin.setting.get_string('quality'):
-                    stream = []
-                    for quality, strurl in mb:
-                        stream.append(plugin.localize(30184) + quality)
-                    choose_stream = xbmcgui.Dialog().select(Script.localize(30180), stream)
-                    strurl = mb[choose_stream][1]
-                    strurl = '{0}'.format(strurl.split('#cell')[0])
-                    return strurl
-                else:  # DEFAULT
-                    for quality, strurl in mb:
-                        quality = quality.split("@")[0]
-                        if int(quality) <= 720:
-                            strurl = '{0}'.format(strurl.split('#cell')[0])
-                            return strurl
-
+    url = json_parser["qualities"]["auto"][0]["url"]
+    return get_stream_with_quality(plugin, url, manifest_type="hls",
+                                   headers=stream_headers, map_audio=True)
 
 # Vimeo Part
 def get_stream_vimeo(plugin,
