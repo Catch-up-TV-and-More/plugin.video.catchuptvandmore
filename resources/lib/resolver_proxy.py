@@ -6,11 +6,12 @@
 
 from __future__ import unicode_literals
 
+import base64
 import json
 import urllib.request
 import http.cookiejar
 import re
-from random import randint
+
 # noinspection PyUnresolvedReferences
 import inputstreamhelper
 import urlquick
@@ -26,10 +27,10 @@ from resources.lib.kodi_utils import (INPUTSTREAM_PROP, get_selected_item_art,
 from resources.lib.streams.m3u8 import M3u8
 
 try:
-    from urllib.parse import quote_plus
+    from urllib.parse import unquote
     from urllib.parse import urlencode
 except ImportError:
-    from urllib import quote_plus
+    from urllib import unquote
     from urllib import urlencode
 
 # TO DO
@@ -235,64 +236,137 @@ def get_stream_with_quality(plugin,
     if not is_helper.check_inputstream():
         return False
 
+    license_headers = cha_data = path_data = None
+    cha_req = 'R{SSM}'
+    cha22_req = '{CHA-RAW}'
+    cha_resp = 'R'
+
+    # Parse Kodi < 22 old format licence
+    if license_url and '|' in license_url:
+        # license_url = [(0)license_url|(1)license_headers|(2)challenge_req|(3)challenge_resp]
+        license_url_split = license_url.split('|')
+        license_url = license_url_split[0]
+        license_headers = license_url_split[1]
+        cha_req = license_url_split[2]
+        cha_resp = license_url_split[3]
+
+        if '{SSM}' in cha_req:
+            cha22_req = cha_req.replace('b{SSM}', '{CHA-B64}').replace('D{SSM}', '{CHA-DEC}').replace('R{SSM}', '{CHA-RAW}')
+        else:
+            cha_unquote = unquote(cha_req)
+            if '{SSM}' in cha_unquote:
+                cha22_unquote = cha_unquote.replace('b{SSM}', '{CHA-B64}').replace('D{SSM}', '{CHA-DEC}').replace('R{SSM}', '{CHA-RAW}')
+                cha22_json = json.loads(cha22_unquote)
+                cha22_dump = json.dumps(cha22_json).encode("utf-8")
+                cha22_req = base64.b64encode(cha22_dump).decode("utf-8")
+            else:
+                cha22_json = json.loads(cha_unquote)
+                cha22_dump = json.dumps(cha22_json).encode("utf-8")
+                cha22_req = base64.b64encode(cha22_dump).decode("utf-8")
+
+        if cha_resp[:2] == 'JB':
+            cha_data = 'json,base64'
+            path_data = cha_resp[2:]
+
     if headers is None:
         headers = GENERIC_HEADERS
     else:
         headers.update(GENERIC_HEADERS)
 
     item = Listitem()
+    item.label = get_selected_item_label()
+    item.art.update(get_selected_item_art())
+    item.info.update(get_selected_item_info())
+    item.path = video_url
+    item.property[INPUTSTREAM_PROP] = "inputstream.adaptive"
+
     stream_headers = urlencode(headers)
     item.property['inputstream.adaptive.stream_headers'] = stream_headers
     if get_kodi_version() >= 20:
         item.property['inputstream.adaptive.manifest_headers'] = stream_headers
     if get_kodi_version() >= 22:
         item.property['inputstream.adaptive.common_headers'] = stream_headers
-    item.path = video_url
-    item.property[INPUTSTREAM_PROP] = "inputstream.adaptive"
-
-    if input_stream_properties is not None and "license_type" in input_stream_properties:
-        if input_stream_properties["license_type"] is not None:
-            item.property['inputstream.adaptive.license_type'] = input_stream_properties["license_type"]
-        else:
-            pass
-    else:
-        item.property['inputstream.adaptive.license_type'] = 'com.widevine.alpha'
-    if get_kodi_version() < 21:
-        # mandatory until Kodi 20, deprecated on Kodi 21
-        item.property["inputstream.adaptive.manifest_type"] = manifest_type
-    if workaround is not None:
-        item.property['ResumeTime'] = '43200'  # 12 hours buffer, can be changed if not enough
-        item.property['TotalTime'] = workaround
 
     is_ok = __set_ia_quality(plugin, video_url, bypass, headers, item, manifest_type, input_stream_properties)
     if not is_ok:
         return False
 
-    if license_url is not None:
-
-        if '|' not in license_url:  # add headers only if they are not already in the url
-            if custom_license_headers:  # use custom_license_headers only if it is set
-                license_headers = urlencode(custom_license_headers)
-            else:
-                license_headers = stream_headers
-            license_url = '%s|%s|R{SSM}|' % (license_url, license_headers)
-        item.property['inputstream.adaptive.license_key'] = license_url
-
-    if input_stream_properties is not None:
-        if "manifest_update_parameter" in input_stream_properties and get_kodi_version() < 21:
-            item.property['inputstream.adaptive.manifest_update_parameter'] = input_stream_properties[
-                "manifest_update_parameter"]
-
-        if "server_certificate" in input_stream_properties:
-            item.property['inputstream.adaptive.server_certificate'] = input_stream_properties[
-                "server_certificate"]
-
     if subtitles is not None:
         item.subtitles.append(subtitles)
 
-    item.label = get_selected_item_label()
-    item.art.update(get_selected_item_art())
-    item.info.update(get_selected_item_info())
+    # Rebuild legacy kodi format licence
+    if get_kodi_version() < 22:
+        item.property['inputstream.adaptive.manifest_type'] = manifest_type
+        if manifest_type == 'ism':
+            item.property['MimeType'] = 'application/vnd.ms-sstr+xml'
+        elif manifest_type == 'hls':
+            item.property['MimeType'] = 'application/vnd.apple.mpegurl'
+        else:
+            item.property['MimeType'] = 'application/dash+xml'
+
+        if license_url:
+            if input_stream_properties is not None and "license_type" in input_stream_properties:
+                if input_stream_properties["license_type"] is not None:
+                    item.property['inputstream.adaptive.license_type'] = input_stream_properties["license_type"]
+                else:
+                    pass
+            else:
+                item.property['inputstream.adaptive.license_type'] = 'com.widevine.alpha'
+
+            if custom_license_headers:
+                license_headers = urlencode(custom_license_headers)
+            elif license_headers:
+                license_headers = license_headers
+            else:
+                license_headers = urlencode(headers)
+
+            license_config = {  # for Python < v3.7 you should use OrderedDict to keep order
+                'License server url': license_url,
+                'Headers': license_headers,
+                'Post data': cha_req,
+                'Response data': cha_resp
+            }
+
+            item.property['inputstream.adaptive.license_key'] = '|'.join(license_config.values())
+
+        if workaround is not None:
+            item.property['ResumeTime'] = '43200'  # 12 hours buffer, can be changed if not enough
+            item.property['TotalTime'] = workaround
+
+        if input_stream_properties is not None:
+            if "manifest_update_parameter" in input_stream_properties and get_kodi_version() < 21:
+                item.property['inputstream.adaptive.manifest_update_parameter'] = input_stream_properties[
+                    "manifest_update_parameter"]
+
+            if "server_certificate" in input_stream_properties:
+                item.property['inputstream.adaptive.server_certificate'] = input_stream_properties[
+                    "server_certificate"]
+
+    # Build new kodi v22/v23 format licence
+    else:
+        if license_url:
+            if custom_license_headers:
+                license_headers = urlencode(custom_license_headers)
+            elif license_headers:
+                license_headers = license_headers
+            else:
+                license_headers = urlencode(headers)
+
+            drm_cfg = {"com.widevine.alpha":
+                       {"license":
+                        {"server_url": license_url,
+                         "req_headers": license_headers,
+                         "req_data": cha22_req}}}
+
+            if input_stream_properties is not None:
+                if "server_certificate" in input_stream_properties:
+                    drm_cfg["com.widevine.alpha"]["license"].update({'server_certificate': input_stream_properties["server_certificate"]})
+
+            if path_data:
+                drm_cfg["com.widevine.alpha"]["license"].update({"unwrapper": cha_data, "unwrapper_params": {"path_data": path_data}})
+
+            item.property['inputstream.adaptive.drm'] = json.dumps(drm_cfg)
+
     return item
 
 
