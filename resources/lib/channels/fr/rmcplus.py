@@ -80,6 +80,20 @@ def get_login_token(plugin):
     return idtoken
 
 
+def get_section_items(section):
+    """
+    Get the items of a section
+    A page only contains the items of its first sections, the items of the others
+    have to be requested from the endpoint of the section
+    """
+    items = section.get('items')
+    if not items and section.get('total_items') and section.get('endpoint'):
+        url = URL_ROOT + section['endpoint'] + URL_ROOT_PARAMS
+        resp = urlquick.get(url, headers=GENERIC_HEADERS, max_age=-1)
+        items = resp.json().get('items')
+    return items
+
+
 def page_request(plugin, page_id, cat_prefix):
     """
     Generic request method to /page
@@ -95,7 +109,7 @@ def page_request(plugin, page_id, cat_prefix):
         type_tuile = datas.get('type_tuile')
         titre = datas.get('titre')
         if type_tuile == "categorie" and titre.startswith(cat_prefix):
-            items = datas.get('items')
+            items = get_section_items(datas)
             if items:
                 for array in items:
                     if 'background_image' in array:
@@ -173,7 +187,7 @@ def categories(plugin, **kwargs):
     - Nos films
     - ...
     """
-    items = page_request(plugin, 'categories', "Cat")
+    items = page_request(plugin, 'categories', ("Cat", "Toutes les cat"))
     return items
 
 
@@ -206,7 +220,7 @@ def search(plugin, search_query, **kwargs):
     for datas in resp.json().get('sections'):
         datas_titre = datas.get('titre')
         if datas_titre == "Programmes":
-            items = datas.get('items')
+            items = get_section_items(datas)
             if items:
                 for array in items:
                     if 'background_image' in array:
@@ -245,7 +259,7 @@ def list_programs(plugin, category_url, **kwargs):
     resp = urlquick.get(category_url, headers=GENERIC_HEADERS, max_age=-1)
 
     for datas in resp.json().get('sections'):
-        items = datas.get('items')
+        items = get_section_items(datas)
         if items:
             for array in items:
                 if 'background_image' in array:
@@ -284,7 +298,7 @@ def list_videos(plugin, video_url, **kwargs):
         datas_tuile = datas.get('type_tuile')
 
         if datas_tuile == "episode" or datas_type == "mosaique":
-            items = datas.get('items')
+            items = get_section_items(datas)
             if items:
                 for array in items:
                     at_least_one_item = True
