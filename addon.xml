@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.catchuptvandmore" name="Catch-up TV &amp; More" version="0.2.43~beta10" provider-name="SylvainCecchetto,wwark,joaopa">
+<addon id="plugin.video.catchuptvandmore" name="Catch-up TV &amp; More" version="0.2.43~beta11" provider-name="SylvainCecchetto,wwark,joaopa">
   <requires>
     <!-- xbmc.python -->
     <import addon="script.module.codequick" version="0.9.13"/>
@@ -82,6 +82,10 @@
 [FR - LCP] Replay fix error SSLError (PR #1835) thanks @jeff2900
 [FR - TF1] Replay: correction of video streaming format (HLS vs. MPD) (PR #1836) thanks @jeff2900
 [FR - 6PLAY] Fix live streams (HTTP 498) (PR #1839 issue #1838) thanks @Eyji
+[PROJECT] Repair IPTV Simple configuration at Kodi startup (PR #1842) thanks @Vincent LE TOUX
+[FR - MYCANAL] Live: fix error offerZone and cleanup unnecessary code (PR #1843) thanks @jeff2900
+[PROJECT] Improve integration of ISA add-on in Kodi v22 and v23 (PR #1844) thanks @jeff2900
+[FR - CNEWS] Fix missing audio on Dailymotion HLS streams for Kodi below 22 (PR #1845 issue #1819) thanks @MOREL HANDA Kenzo
 ----
 Visit WebSite - http://mpdb.tv/#home which host the french forum used by users of CU TV and More
     </news>
