@@ -190,7 +190,8 @@ def get_stream_with_quality(plugin,
                             subtitles=None,
                             bypass=False,
                             workaround=None,
-                            input_stream_properties=None
+                            input_stream_properties=None,
+                            live_delay=None
                             ):
 
     """ Returns the stream for the bitrate or the requested quality.
@@ -208,6 +209,7 @@ def get_stream_with_quality(plugin,
     :param bool bypass:                  use IA to read stream with only one resolution
     :param str workaround:               workaround an inpustream adaptive bug for live split in chapters (see IA issue #1066)
     :param dict input_stream_properties: inputstream properties
+    :param int live_delay:               delay in seconds from the live edge (IA default and minimum: 16)
 
     :return: An item for the stream
     :rtype: Listitem
@@ -286,6 +288,12 @@ def get_stream_with_quality(plugin,
         item.property['inputstream.adaptive.manifest_headers'] = stream_headers
     if get_kodi_version() >= 22:
         item.property['inputstream.adaptive.common_headers'] = stream_headers
+
+    if live_delay is not None:
+        if get_kodi_version() >= 22:
+            item.property['inputstream.adaptive.manifest_config'] = json.dumps({'live_delay': live_delay})
+        else:
+            item.property['inputstream.adaptive.live_delay'] = str(live_delay)
 
     is_ok = __set_ia_quality(plugin, video_url, bypass, headers, item, manifest_type, input_stream_properties)
     if not is_ok:
