@@ -68,6 +68,7 @@
                 <setting label="30159" type="labelenum" id="la_1ere.language" values="Guadeloupe|Guyane|Martinique|Mayotte|Nouvelle Calédonie|Polynésie|Réunion|St-Pierre et Miquelon|Wallis et Futuna|Outre-mer" default="Guadeloupe"/>
                 <setting label="30171" type="labelenum" id="BFM_regions.language" values="BFM ALSACE|BFM DICI HAUTE-PROVENCE|BFM DICI ALPES DU SUD|BFM GRAND LILLE|BFM GRAND LITTORAL|BFM LYON|BFM MARSEILLE PROVENCE|BFM NICE COTE D'AZUR|BFM NORMANDIE|BFM TOULON VAR" default="BFM NORMANDIE"/>
                 <setting label="30175" type="labelenum" id="equidia-racing.language" values="1|2|3|4|5|6|7|8" default="1"/>
+                <setting label="30186" type="labelenum" id="mycanal.live_source" values="Dialog|MyCanal|Dailymotion" default="Dialog"/>
 
             <!-- Spain channels -->
             <setting label="30109" type="lsep" subsetting="true" visible="eq(1,true)"/>

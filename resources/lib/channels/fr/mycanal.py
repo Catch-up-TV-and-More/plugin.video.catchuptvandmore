@@ -191,7 +191,15 @@ def get_live_token(plugin, epg_id, device_key_id, live_init, pass_token, session
 
 @Resolver.register
 def get_live_url(plugin, item_id, **kwargs):
-    if xbmcgui.Dialog().select(Script.localize(30174), ["MyCanal", "Dailymotion"]):
+    sources = ["MyCanal", "Dailymotion"]
+    source = plugin.setting.get_string('mycanal.live_source')
+    if source not in sources:
+        choice = xbmcgui.Dialog().select(Script.localize(30174), sources)
+        if choice < 0:
+            return False
+        source = sources[choice]
+
+    if source == "Dailymotion":
         return resolver_proxy.get_stream_dailymotion(plugin, LIVE_DAILYMOTION[item_id], False, embeder=EMBEDER_URL % LIVE_DAILYMOTION[item_id])
 
     is_helper = inputstreamhelper.Helper('mpd', drm='widevine')

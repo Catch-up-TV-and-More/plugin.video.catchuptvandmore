@@ -473,6 +473,10 @@ msgctxt "#30185"
 msgid "Channel 4: Enable high quality (disable when geo blocked)"
 msgstr ""
 
+msgctxt "#30186"
+msgid "CNews, CStar, Europe 1: Live source"
+msgstr ""
+
 msgctxt "#30192"
 msgid "BEST"
 msgstr ""
